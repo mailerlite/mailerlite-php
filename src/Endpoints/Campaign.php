@@ -91,6 +91,27 @@ class Campaign extends AbstractEndpoint
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function startDeliverabilityCheck(string $campaignId): array
+    {
+        return $this->httpLayer->post(
+            $this->buildUri("{$this->endpoint}/{$campaignId}/deliverability-checks"),
+            []
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getDeliverabilityCheck(string $campaignId, string $checkId): array
+    {
+        return $this->httpLayer->get(
+            $this->buildUri("{$this->endpoint}/{$campaignId}/deliverability-checks/{$checkId}")
+        );
+    }
+
+    /**
      * @param array<string, mixed> $params
      *
      * @return array<string, mixed>

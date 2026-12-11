@@ -22,6 +22,7 @@
         * [Delete](#delete-campaign)
         * [Schedule](#schedule-campaign)
         * [Cancel](#cancel-campaign)
+        * [Deliverability check](#campaign-deliverability-check)
         * [Subscriber activity](#campaign-subscriber-activity)
     * [Email API](#email)
         * [Etags, retries and errors](#email-etags)
@@ -410,6 +411,25 @@ $mailerLite = new MailerLite(['api_key' => 'key']);
 $campaignId = '123';
 
 $response = $mailerLite->campaigns->cancel($campaignId);
+```
+
+<a name="campaign-deliverability-check"></a>
+
+### Deliverability check
+
+Checks a draft campaign's content and inbox placement before you send it. Content checks finish in seconds, but inbox placement takes a few minutes, so poll the check until `status` is `complete` or `failed`. Starting a check while one is running, or before the email has changed, returns the existing check. You can start 10 checks per hour per account.
+
+```php
+use MailerLite\MailerLite;
+
+$mailerLite = new MailerLite(['api_key' => 'key']);
+
+$campaignId = '123';
+
+$response = $mailerLite->campaigns->startDeliverabilityCheck($campaignId);
+$checkId = $response['body']['data']['id'];
+
+$response = $mailerLite->campaigns->getDeliverabilityCheck($campaignId, $checkId);
 ```
 
 <a name="campaign-subscriber-activity"></a>
