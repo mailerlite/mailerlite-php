@@ -112,6 +112,26 @@ class CampaignTest extends TestCase
         self::assertEquals("/api/campaigns/{$this->campaignId}/cancel", $request->getUri()->getPath());
     }
 
+    public function test_start_deliverability_check()
+    {
+        $this->campaigns->startDeliverabilityCheck($this->campaignId);
+
+        $request = $this->client->getLastRequest();
+
+        self::assertEquals('POST', $request->getMethod());
+        self::assertEquals("/api/campaigns/{$this->campaignId}/deliverability-checks", $request->getUri()->getPath());
+    }
+
+    public function test_get_deliverability_check()
+    {
+        $this->campaigns->getDeliverabilityCheck($this->campaignId, '456');
+
+        $request = $this->client->getLastRequest();
+
+        self::assertEquals('GET', $request->getMethod());
+        self::assertEquals("/api/campaigns/{$this->campaignId}/deliverability-checks/456", $request->getUri()->getPath());
+    }
+
     public function test_get_subscriber_activity()
     {
         $data = [
