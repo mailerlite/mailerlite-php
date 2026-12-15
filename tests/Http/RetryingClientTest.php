@@ -2,10 +2,13 @@
 
 namespace MailerLite\Tests\Http;
 
+use GuzzleHttp\Psr7\NoSeekStream;
 use GuzzleHttp\Psr7\Response;
+use MailerLite\Http\ClientInterface;
 use MailerLite\Http\RetryingClient;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 use MailerLite\Tests\Fakes\FakeClient;
 
 final class RetryingClientTest extends TestCase
@@ -42,6 +45,60 @@ final class RetryingClientTest extends TestCase
 
         $this->assertSame(200, $resp->getStatusCode());
         $this->assertSame('ok', (string)$resp->getBody());
+    }
+
+    public function test_retries_replay_the_body_from_its_original_position(): void
+    {
+        $factory = new Psr17Factory();
+        $payload = '{"name":"Example group"}';
+        $body = $factory->createStream('skip' . $payload);
+        $body->seek(4);
+        $request = $factory->createRequest('PUT', 'https://example.com/api/groups/1')->withBody($body);
+
+        $seen = [];
+        $inner = $this->createMock(ClientInterface::class);
+        $inner->method('sendRequest')->willReturnCallback(function (RequestInterface $request) use (&$seen) {
+            $seen[] = $request->getBody()->getContents();
+            return new Response(count($seen) < 3 ? 503 : 200);
+        });
+
+        $response = (new RetryingClient($inner, 3, 0))->sendRequest($request);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame([$payload, $payload, $payload], $seen);
+    }
+
+    public function test_returns_the_original_response_when_the_body_cannot_be_replayed(): void
+    {
+        $factory = new Psr17Factory();
+        $body = new NoSeekStream($factory->createStream('{"name":"Example group"}'));
+        $request = $factory->createRequest('PUT', 'https://example.com/api/groups/1')->withBody($body);
+        $limited = new Response(429, ['Retry-After' => '0']);
+        $inner = $this->createMock(ClientInterface::class);
+        $inner->expects($this->once())->method('sendRequest')->willReturnCallback(
+            function (RequestInterface $request) use ($limited) {
+                $request->getBody()->getContents();
+                return $limited;
+            }
+        );
+
+        $this->assertSame($limited, (new RetryingClient($inner, 3, 0))->sendRequest($request));
+    }
+
+    public function test_keeps_the_failure_response_if_the_transport_closes_the_body(): void
+    {
+        $factory = new Psr17Factory();
+        $request = $factory->createRequest('PUT', 'https://example.com')->withBody($factory->createStream('{}'));
+        $failed = new Response(503);
+        $inner = $this->createMock(ClientInterface::class);
+        $inner->expects($this->once())->method('sendRequest')->willReturnCallback(
+            function (RequestInterface $request) use ($failed) {
+                $request->getBody()->close();
+                return $failed;
+            }
+        );
+
+        $this->assertSame($failed, (new RetryingClient($inner, 3, 0))->sendRequest($request));
     }
 
     public function test_stops_after_max_attempts(): void

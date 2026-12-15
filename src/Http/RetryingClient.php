@@ -28,16 +28,32 @@ final class RetryingClient implements ClientInterface
 
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
+        $body = $request->getBody();
+        // The transport may consume the stream. Only retry if we can replay the same bytes.
+        if (!$body->isSeekable()) {
+            return $this->inner->sendRequest($request);
+        }
+        try {
+            $start = $body->tell();
+        } catch (\RuntimeException $e) {
+            return $this->inner->sendRequest($request);
+        }
+
         $attempt = 0;
 
         do {
             $attempt++;
             $response = $this->inner->sendRequest($request);
-            if ($this->shouldRetry($response, $attempt)) {
-                $this->waitBeforeRetry($response, $attempt);
-                continue;
+            if (!$this->shouldRetry($response, $attempt)) {
+                return $response;
             }
-            return $response;
+
+            try {
+                $body->seek($start);
+            } catch (\RuntimeException $e) {
+                return $response;
+            }
+            $this->waitBeforeRetry($response, $attempt);
         } while ($attempt < $this->maxAttempts);
 
         return $response;
